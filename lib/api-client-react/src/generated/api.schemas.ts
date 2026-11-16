@@ -78,6 +78,36 @@ export interface TracePointSequenceInput {
   pointIds: number[];
 }
 
+export interface PlanMetadata {
+  hasPlan: boolean;
+  /** @nullable */
+  planId: number | null;
+  /** @nullable */
+  fileName: string | null;
+  /** @nullable */
+  sizeBytes: number | null;
+  /** @nullable */
+  uploadedAt: string | null;
+}
+
+export interface PlanContent {
+  fileName: string;
+  content: string;
+}
+
+export interface PlanInput {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  fileName: string;
+  /**
+     * @minLength 1
+     * @maxLength 26214400
+     */
+  content: string;
+}
+
 export type DashboardBranchTypeBreakdownItem = {
   branchTypeId: number;
   branchTypeDescr: string;

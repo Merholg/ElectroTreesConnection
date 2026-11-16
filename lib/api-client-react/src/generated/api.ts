@@ -29,6 +29,9 @@ import type {
   ListBranchesParams,
   Node,
   NodeInput,
+  PlanContent,
+  PlanInput,
+  PlanMetadata,
   Point,
   PointInput,
   TracePoint,
@@ -199,6 +202,231 @@ export function useGetDashboard<TData = Awaited<ReturnType<typeof getDashboard>>
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPlanUrl = () => {
+
+
+
+
+  return `/api/plan`
+}
+
+/**
+ * @summary Get the DXF plan stored for this database
+ */
+export const getPlan = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlanMetadata> => {
+
+  return customFetch<PlanMetadata>(getGetPlanUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlanQueryKey = () => {
+    return [
+    `/api/plan`
+    ] as const;
+    }
+
+
+export const getGetPlanQueryOptions = <TData = Awaited<ReturnType<typeof getPlan>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlanQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlan>>> = ({ signal }) => getPlan({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlan>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlanQueryResult = NonNullable<Awaited<ReturnType<typeof getPlan>>>
+export type GetPlanQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the DXF plan stored for this database
+ */
+
+export function useGetPlan<TData = Awaited<ReturnType<typeof getPlan>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlanQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUploadPlanUrl = () => {
+
+
+
+
+  return `/api/plan`
+}
+
+/**
+ * @summary Replace the single DXF plan for this database
+ */
+export const uploadPlan = async (planInput: PlanInput, options?: Parameters<typeof customFetch>[1]): Promise<PlanMetadata> => {
+
+  return customFetch<PlanMetadata>(getUploadPlanUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(planInput)
+  }
+);}
+
+
+
+
+
+export const getUploadPlanMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPlan>>, TError,{data: BodyType<PlanInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadPlan>>, TError,{data: BodyType<PlanInput>}, TContext> => {
+
+const mutationKey = ['uploadPlan'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadPlan>>, {data: BodyType<PlanInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadPlan(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadPlanMutationResult = NonNullable<Awaited<ReturnType<typeof uploadPlan>>>
+    export type UploadPlanMutationBody = BodyType<PlanInput>
+    export type UploadPlanMutationError = ErrorType<void>
+
+    /**
+ * @summary Replace the single DXF plan for this database
+ */
+export const useUploadPlan = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPlan>>, TError,{data: BodyType<PlanInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadPlan>>,
+        TError,
+        {data: BodyType<PlanInput>},
+        TContext
+      > => {
+      return useMutation(getUploadPlanMutationOptions(options));
+    }
+
+export const getGetPlanDxfUrl = () => {
+
+
+
+
+  return `/api/plan/dxf`
+}
+
+/**
+ * @summary Get the stored DXF text for rendering
+ */
+export const getPlanDxf = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlanContent> => {
+
+  return customFetch<PlanContent>(getGetPlanDxfUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlanDxfQueryKey = () => {
+    return [
+    `/api/plan/dxf`
+    ] as const;
+    }
+
+
+export const getGetPlanDxfQueryOptions = <TData = Awaited<ReturnType<typeof getPlanDxf>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlanDxf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlanDxfQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlanDxf>>> = ({ signal }) => getPlanDxf({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlanDxf>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlanDxfQueryResult = NonNullable<Awaited<ReturnType<typeof getPlanDxf>>>
+export type GetPlanDxfQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the stored DXF text for rendering
+ */
+
+export function useGetPlanDxf<TData = Awaited<ReturnType<typeof getPlanDxf>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlanDxf>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlanDxfQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

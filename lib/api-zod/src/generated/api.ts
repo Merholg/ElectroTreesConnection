@@ -37,6 +37,50 @@ export const GetDashboardResponse = zod.object({
 })
 
 
+/**
+ * @summary Get the DXF plan stored for this database
+ */
+export const GetPlanResponse = zod.object({
+  "hasPlan": zod.boolean(),
+  "planId": zod.int().nullable(),
+  "fileName": zod.string().nullable(),
+  "sizeBytes": zod.int().nullable(),
+  "uploadedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Replace the single DXF plan for this database
+ */
+export const uploadPlanBodyFileNameMax = 255;
+
+export const uploadPlanBodyContentMax = 26214400;
+
+
+
+export const UploadPlanBody = zod.object({
+  "fileName": zod.string().min(1).max(uploadPlanBodyFileNameMax),
+  "content": zod.string().min(1).max(uploadPlanBodyContentMax)
+})
+
+export const UploadPlanResponse = zod.object({
+  "hasPlan": zod.boolean(),
+  "planId": zod.int().nullable(),
+  "fileName": zod.string().nullable(),
+  "sizeBytes": zod.int().nullable(),
+  "uploadedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Get the stored DXF text for rendering
+ */
+export const GetPlanDxfResponse = zod.object({
+  "fileName": zod.string(),
+  "content": zod.string()
+})
+
+
 export const ListBranchTypesResponseItem = zod.object({
   "branchTypeId": zod.number(),
   "branchTypeDescr": zod.string()

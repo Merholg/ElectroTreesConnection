@@ -13,6 +13,7 @@ tags:
   - name: points
   - name: trace
   - name: dashboard
+  - name: plan
 paths:
   /healthz:
     get:
@@ -38,6 +39,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Dashboard"
+
+  /plan:
+    get:
+      operationId: getPlan
+      tags: [plan]
+      summary: Get the DXF plan stored for this database
+      responses:
+        "200":
+          description: Current plan metadata, or an empty state when no plan is stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanMetadata"
+    put:
+      operationId: uploadPlan
+      tags: [plan]
+      summary: Replace the single DXF plan for this database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanInput"
+      responses:
+        "200":
+          description: Stored plan metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanMetadata"
+        "400": { description: Invalid DXF text or metadata }
+        "413": { description: DXF file exceeds the upload size limit }
+
+  /plan/dxf:
+    get:
+      operationId: getPlanDxf
+      tags: [plan]
+      summary: Get the stored DXF text for rendering
+      responses:
+        "200":
+          description: Plan filename and DXF content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanContent"
+        "404": { description: No plan has been uploaded }
 
   /branch-types:
     get:
@@ -459,6 +506,27 @@ components:
         pointIds:
           type: array
           items: { type: integer }
+    PlanMetadata:
+      type: object
+      required: [hasPlan, planId, fileName, sizeBytes, uploadedAt]
+      properties:
+        hasPlan: { type: boolean }
+        planId: { type: ["integer", "null"] }
+        fileName: { type: ["string", "null"] }
+        sizeBytes: { type: ["integer", "null"] }
+        uploadedAt: { type: ["string", "null"], format: date-time }
+    PlanContent:
+      type: object
+      required: [fileName, content]
+      properties:
+        fileName: { type: string }
+        content: { type: string }
+    PlanInput:
+      type: object
+      required: [fileName, content]
+      properties:
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        content: { type: string, minLength: 1, maxLength: 26214400 }
     Dashboard:
       type: object
       required: [branchTypeCount, branchCount, nodeCount, pointCount, tracePointCount, rootNodes, branchTypeBreakdown]

@@ -4,7 +4,7 @@ import logging
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -15,6 +15,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger("electrotrees-api")
 
 app = Flask(__name__)
+MAX_DXF_BYTES = 20 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_DXF_BYTES * 2 + 256 * 1024
 
 
 @app.after_request
@@ -110,6 +112,14 @@ SCHEMA_STATEMENTS = (
       PointID INTEGER PRIMARY KEY AUTOINCREMENT,
       PointCoordX REAL NOT NULL,
       PointCoordY REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS DrawingPlan (
+      PlanID INTEGER PRIMARY KEY CHECK (PlanID = 1),
+      FileName TEXT NOT NULL,
+      Content TEXT NOT NULL,
+      UploadedAt TEXT NOT NULL
     )
     """,
     """
@@ -230,6 +240,87 @@ def dashboard() -> Any:
             "branchTypeBreakdown": breakdown,
         }
     )
+
+
+def plan_metadata(cursor: sqlite3.Cursor) -> dict[str, Any]:
+    cursor.execute(
+        """
+        SELECT PlanID AS planId, FileName AS fileName,
+               length(CAST(Content AS BLOB)) AS sizeBytes,
+               UploadedAt AS uploadedAt
+        FROM DrawingPlan WHERE PlanID=1
+        """
+    )
+    result = one(cursor)
+    if result is None:
+        return {
+            "hasPlan": False,
+            "planId": None,
+            "fileName": None,
+            "sizeBytes": None,
+            "uploadedAt": None,
+        }
+    return {"hasPlan": True, **result}
+
+
+@app.get("/api/plan")
+def get_plan() -> Any:
+    with db_cursor() as (_, cursor):
+        return jsonify(plan_metadata(cursor))
+
+
+@app.get("/api/plan/dxf")
+def get_plan_dxf() -> tuple[Any, int] | Any:
+    with db_cursor() as (_, cursor):
+        cursor.execute(
+            "SELECT FileName AS fileName, Content AS content FROM DrawingPlan WHERE PlanID=1"
+        )
+        result = one(cursor)
+    if result is None:
+        return jsonify({"error": "No DXF plan has been uploaded"}), 404
+    return jsonify(result)
+
+
+@app.put("/api/plan")
+def upload_plan() -> tuple[Any, int] | Any:
+    payload = body()
+    raw_file_name = payload.get("fileName")
+    content = payload.get("content")
+    if not isinstance(raw_file_name, str) or not raw_file_name.strip():
+        return jsonify({"error": "fileName is required"}), 400
+    if not isinstance(content, str) or not content.strip():
+        return jsonify({"error": "DXF content is required"}), 400
+
+    file_name = raw_file_name.strip().replace("\\", "/").split("/")[-1]
+    if not file_name.lower().endswith(".dxf"):
+        return jsonify({"error": "The uploaded file must have a .dxf extension"}), 400
+
+    content_bytes = content.encode("utf-8")
+    if len(content_bytes) > MAX_DXF_BYTES:
+        return jsonify({"error": "DXF file exceeds the 20 MiB upload limit"}), 413
+    upper_content = content.upper()
+    if content.startswith("AutoCAD Binary DXF") or "\x00" in content:
+        return jsonify(
+            {"error": "Binary DXF is not supported yet. Export the drawing as ASCII/text DXF."}
+        ), 400
+    if "SECTION" not in upper_content or "ENTITIES" not in upper_content or "EOF" not in upper_content:
+        return jsonify({"error": "The file does not look like a complete ASCII DXF drawing"}), 400
+
+    uploaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with db_cursor() as (_, cursor):
+        cursor.execute(
+            """
+            INSERT INTO DrawingPlan (PlanID, FileName, Content, UploadedAt)
+            VALUES (1, ?, ?, ?)
+            ON CONFLICT(PlanID) DO UPDATE SET
+              FileName=excluded.FileName,
+              Content=excluded.Content,
+              UploadedAt=excluded.UploadedAt
+            """,
+            (file_name, content, uploaded_at),
+        )
+        result = plan_metadata(cursor)
+    return jsonify(result)
 
 
 @app.get("/api/branch-types")
@@ -612,6 +703,11 @@ def handle_value_error(error: ValueError) -> tuple[Any, int]:
 def handle_database_error(error: sqlite3.Error) -> tuple[Any, int]:
     logger.exception("Database request failed")
     return jsonify({"error": "Database request failed", "detail": str(error)}), 503
+
+
+@app.errorhandler(413)
+def handle_upload_too_large(_: Any) -> tuple[Any, int]:
+    return jsonify({"error": "Request exceeds the 20 MiB DXF upload limit"}), 413
 
 
 def initialize_database() -> None:
