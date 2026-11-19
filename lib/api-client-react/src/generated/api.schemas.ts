@@ -103,7 +103,7 @@ export interface PlanInput {
   fileName: string;
   /**
      * @minLength 1
-     * @maxLength 26214400
+     * @maxLength 20971520
      */
   content: string;
 }

@@ -54,7 +54,7 @@ export const GetPlanResponse = zod.object({
  */
 export const uploadPlanBodyFileNameMax = 255;
 
-export const uploadPlanBodyContentMax = 26214400;
+export const uploadPlanBodyContentMax = 20971520;
 
 
 

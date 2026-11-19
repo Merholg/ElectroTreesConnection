@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,8 +15,10 @@ import {
   Grid2X2,
   Layers3,
   MapPin,
+  MapPinned,
   Menu,
   Network,
+  Pencil,
   Plus,
   RadioTower,
   RefreshCw,
@@ -60,6 +62,7 @@ import {
   useListPoints,
   useListTracePoints,
   useReorderTracePoints,
+  useUpdatePoint,
 } from '@workspace/api-client-react';
 import { Badge } from '@workspace/electrotrees-ds/components/ui/badge';
 import { Button } from '@workspace/electrotrees-ds/components/ui/button';
@@ -80,6 +83,8 @@ import { toast } from '@workspace/electrotrees-ds/hooks/use-toast';
 import { cn } from '@workspace/electrotrees-ds/lib/utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+const PlanPage = lazy(() => import('./components/PlanPage'));
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -93,6 +98,7 @@ const navItems = [
   { href: '/branches', label: 'Ветви и провода', icon: GitBranch },
   { href: '/nodes', label: 'Узлы', icon: Network },
   { href: '/points', label: 'Точки трассировки', icon: MapPin },
+  { href: '/plan', label: 'Графический план', icon: MapPinned },
   { href: '/branch-types', label: 'Типы ветвей', icon: Layers3 },
 ];
 
@@ -113,6 +119,14 @@ function App() {
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
+  );
+}
+
+function PlanRoute() {
+  return (
+    <Suspense fallback={<div className="py-8 text-sm text-muted-foreground">Загрузка графического редактора…</div>}>
+      <PlanPage />
+    </Suspense>
   );
 }
 
@@ -252,6 +266,7 @@ function AppShell() {
               <Route path="/branches" component={BranchesPage} />
               <Route path="/nodes" component={NodesPage} />
               <Route path="/points" component={PointsPage} />
+              <Route path="/plan" component={PlanRoute} />
               <Route path="/branch-types" component={BranchTypesPage} />
               <Route component={NotFound} />
             </Switch>
@@ -1004,31 +1019,172 @@ function CreateNodeCard({ points, pending, onCancel, onSubmit }: { points: { poi
 
 function PointsPage() {
   const [showCreate, setShowCreate] = useState(false);
+  const [editingPointId, setEditingPointId] = useState<number | null>(null);
   const queryClient = useQueryClient();
   const points = useListPoints();
   const create = useCreatePoint();
   const remove = useDeletePoint();
+  const update = useUpdatePoint();
   const submit = (payload: PointInput) => {
     create.mutate({ data: payload }, {
       onSuccess: () => { toast({ title: 'Точка добавлена' }); setShowCreate(false); queryClient.invalidateQueries({ queryKey: getListPointsQueryKey() }); queryClient.invalidateQueries({ queryKey: ['/api/dashboard'] }); },
       onError: () => toast({ title: 'Не удалось добавить точку', variant: 'destructive' }),
     });
   };
+  const savePoint = (id: number, payload: PointInput) => {
+    update.mutate({ id, data: payload }, {
+      onSuccess: () => {
+        toast({ title: `Точка P${id} обновлена` });
+        setEditingPointId(null);
+        queryClient.invalidateQueries({ queryKey: getListPointsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getListNodesQueryKey() });
+        queryClient.invalidateQueries({
+          predicate: (query) => {
+            const key = query.queryKey[0];
+            return typeof key === 'string' && key.startsWith('/api/branches/') && key.endsWith('/trace');
+          },
+        });
+      },
+      onError: () => toast({ title: 'Не удалось изменить координаты', variant: 'destructive' }),
+    });
+  };
   return (
     <div className="mx-auto max-w-[1200px]">
-      <PageHeading eyebrow="geometry layer / points" title="Точки трассировки" description="Координатный слой схемы. Используется узлами и промежуточными точками ветвей." action={<Button onClick={() => setShowCreate((value) => !value)} data-testid="button-add-point"><Plus className="size-4" />Добавить точку</Button>} />
+      <PageHeading
+        eyebrow="geometry layer / points"
+        title="Точки трассировки"
+        description="Координатный слой схемы. Используется узлами и промежуточными точками ветвей."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" data-testid="link-open-graphic-plan">
+              <Link href="/plan">
+                <MapPinned className="size-4" />
+                Графический план
+              </Link>
+            </Button>
+            <Button onClick={() => setShowCreate((value) => !value)} data-testid="button-add-point">
+              <Plus className="size-4" />
+              Добавить точку
+            </Button>
+          </div>
+        }
+      />
       {showCreate && <CreatePointCard pending={create.isPending} onCancel={() => setShowCreate(false)} onSubmit={submit} />}
       <Card className="border-border/80 bg-card/80">
         <CardHeader><CardTitle className="text-base">Координатная сетка</CardTitle><CardDescription className="mt-1">{points.data?.length ?? 0} точек в слое</CardDescription></CardHeader>
         <CardContent className="p-0">
           {points.isLoading ? <LoadingState label="Загрузка координат…" /> : points.isError ? <ErrorState /> : (points.data ?? []).length === 0 ? <EmptyState title="Точки не добавлены" description="Добавьте координату для привязки первого узла." /> : (
             <div className="grid gap-px bg-border/50 sm:grid-cols-2 lg:grid-cols-3">
-              {(points.data ?? []).map((point) => <div key={point.pointId} className="flex items-center gap-4 bg-card p-5" data-testid={`card-point-${point.pointId}`}><div className="grid size-10 place-items-center rounded-md border border-chart-3/30 bg-chart-3/10 text-chart-3"><MapPin className="size-5" /></div><div><p className="font-mono text-sm text-primary">P{String(point.pointId).padStart(4, '0')}</p><p className="mt-1 font-mono text-xs text-muted-foreground">X {point.pointCoordX} · Y {point.pointCoordY}</p></div><Button className="ml-auto" variant="ghost" size="icon" onClick={() => { if (!window.confirm('Удалить точку?')) return; remove.mutate({ id: point.pointId }, { onSuccess: () => { toast({ title: 'Точка удалена' }); queryClient.invalidateQueries({ queryKey: getListPointsQueryKey() }); }, onError: () => toast({ title: 'Точка используется в схеме', variant: 'destructive' }) }); }} data-testid={`button-delete-point-${point.pointId}`} aria-label="Удалить точку"><Trash2 className="size-4 text-destructive" /></Button></div>)}
+              {(points.data ?? []).map((point) => (
+                <div key={point.pointId} className="bg-card p-5" data-testid={`card-point-${point.pointId}`}>
+                  <div className="flex items-center gap-4">
+                    <div className="grid size-10 place-items-center rounded-md border border-chart-3/30 bg-chart-3/10 text-chart-3">
+                      <MapPin className="size-5" />
+                    </div>
+                    <div>
+                      <p className="font-mono text-sm text-primary">P{String(point.pointId).padStart(4, '0')}</p>
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">
+                        X {point.pointCoordX} · Y {point.pointCoordY}
+                      </p>
+                    </div>
+                    <div className="ml-auto flex items-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setEditingPointId(editingPointId === point.pointId ? null : point.pointId)}
+                        data-testid={`button-edit-point-${point.pointId}`}
+                        aria-label={`Изменить координаты точки ${point.pointId}`}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => {
+                          if (!window.confirm('Удалить точку?')) return;
+                          remove.mutate({ id: point.pointId }, {
+                            onSuccess: () => {
+                              toast({ title: 'Точка удалена' });
+                              queryClient.invalidateQueries({ queryKey: getListPointsQueryKey() });
+                            },
+                            onError: () => toast({ title: 'Точка используется в схеме', variant: 'destructive' }),
+                          });
+                        }}
+                        data-testid={`button-delete-point-${point.pointId}`}
+                        aria-label="Удалить точку"
+                      >
+                        <Trash2 className="size-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                  {editingPointId === point.pointId && (
+                    <EditPointCard
+                      point={point}
+                      pending={update.isPending}
+                      onCancel={() => setEditingPointId(null)}
+                      onSubmit={(payload) => savePoint(point.pointId, payload)}
+                    />
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function EditPointCard({
+  point,
+  pending,
+  onCancel,
+  onSubmit,
+}: {
+  point: { pointId: number; pointCoordX: number; pointCoordY: number };
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (payload: PointInput) => void;
+}) {
+  const form = useForm<PointInput>({
+    defaultValues: { pointCoordX: point.pointCoordX, pointCoordY: point.pointCoordY },
+  });
+  return (
+    <form
+      className="mt-4 grid gap-3 border-t border-border/70 pt-4 sm:grid-cols-2"
+      onSubmit={form.handleSubmit(onSubmit)}
+      data-testid={`form-edit-point-${point.pointId}`}
+    >
+      <div className="space-y-2">
+        <Label htmlFor={`edit-point-x-${point.pointId}`}>Координата X</Label>
+        <Input
+          id={`edit-point-x-${point.pointId}`}
+          type="number"
+          step="0.001"
+          {...form.register('pointCoordX', { valueAsNumber: true })}
+          data-testid={`input-edit-point-x-${point.pointId}`}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`edit-point-y-${point.pointId}`}>Координата Y</Label>
+        <Input
+          id={`edit-point-y-${point.pointId}`}
+          type="number"
+          step="0.001"
+          {...form.register('pointCoordY', { valueAsNumber: true })}
+          data-testid={`input-edit-point-y-${point.pointId}`}
+        />
+      </div>
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" disabled={pending} data-testid={`button-save-point-${point.pointId}`}>
+          {pending ? <RefreshCw className="size-4 animate-spin" /> : null}
+          Сохранить
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancel} data-testid={`button-cancel-edit-point-${point.pointId}`}>
+          Отмена
+        </Button>
+      </div>
+    </form>
   );
 }
 

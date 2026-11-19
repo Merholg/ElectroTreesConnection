@@ -526,7 +526,7 @@ components:
       required: [fileName, content]
       properties:
         fileName: { type: string, minLength: 1, maxLength: 255 }
-        content: { type: string, minLength: 1, maxLength: 26214400 }
+        content: { type: string, minLength: 1, maxLength: 20971520 }
     Dashboard:
       type: object
       required: [branchTypeCount, branchCount, nodeCount, pointCount, tracePointCount, rootNodes, branchTypeBreakdown]
